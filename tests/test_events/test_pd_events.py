@@ -435,6 +435,33 @@ class TestCat2Df:
         """
 
 
+class TestInputNotMutated:
+    """events_to_df only reads its input."""
+
+    def test_pick_ids_not_rebound(self):
+        """
+        Extracting one event does not rebind its pick ids, which would change
+        what unscoped ids with the same string resolve to.
+        """
+        pid = "smi:local/test_pick_ids_not_rebound"
+        wid = ev.WaveformStreamID("XX", "S1", "", "HHZ")
+        t0 = UTCDateTime(2020, 1, 1)
+        events, picks = [], []
+        for offset in (2, 3):
+            pick = ev.Pick(resource_id=pid, time=t0 + offset, waveform_id=wid)
+            origin = ev.Origin(time=t0, arrivals=[ev.Arrival(pick_id=pid)])
+            # Appending (unlike Event.__init__) does not scope the ids.
+            event = ev.Event()
+            event.picks.append(pick)
+            event.origins.append(origin)
+            events.append(event)
+            picks.append(pick)
+        # The last pick bound to the id wins.
+        assert ev.ResourceIdentifier(pid).get_referred_object() is picks[1]
+        events_to_df(ev.Catalog([events[0]]))
+        assert ev.ResourceIdentifier(pid).get_referred_object() is picks[1]
+
+
 class TestLongitude:
     """
     Tests for ensuring longitudes get mapped to a domain of -180 to 180
