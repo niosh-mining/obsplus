@@ -94,6 +94,13 @@ class TestToNumpyDateTime:
             ],
         )
 
+    def test_npdatetime64_too_small(self):
+        """Test a np.datetime64 earlier than int64 ns can represent."""
+        too_small = np.datetime64("1500-01-01")
+        with pytest.warns(UserWarning):
+            out = to_datetime64(too_small)
+        assert pd.Timestamp(out).year == 1677
+
     def test_series_to_datetimes(self):
         """Series should be convertible to datetimes, return series"""
         ser = pd.Series([10, "2010-01-01"])

@@ -171,7 +171,14 @@ def to_datetime64(
     elif isinstance(value, np.datetime64):
         # The '.astype('datetime64[ns]') is necessary to make sure it really
         # does get converted to nanoseconds
-        new = value.astype("datetime64[ns]")
+        try:
+            new = value.astype("datetime64[ns]")
+        except OverflowError:
+            # Newer numpy raises on overflow instead of wrapping around.
+            too_late = value.astype("M8[Y]") > np.datetime64("1970", "Y")
+            new = LARGEDT64 if too_late else SMALLDT64
+            _warn_too_large()
+            return new
         # NOTE: This should get removed after numpy fixes their datetime issue
         # (See #224), but this makes sure that casting to a higher precision
         # datetime didn't cause an int64 overflow
