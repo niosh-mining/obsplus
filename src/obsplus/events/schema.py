@@ -599,12 +599,6 @@ class Event(_ModelWithResourceID):
     magnitudes: list[Magnitude] = []
     station_magnitudes: list[StationMagnitude] = []
 
-    def to_obspy(self):
-        """Convert the catalog to obspy form"""
-        out = super().to_obspy()
-        out.scope_resource_ids()
-        return out
-
 
 class Catalog(_ModelWithResourceID):
     """A collection of events."""

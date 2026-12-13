@@ -106,6 +106,27 @@ class TestConversions:
         assert isinstance(out, esc.Catalog)
         assert len(out.events) == len(catalog_dict["events"])
 
+    def test_to_obspy_scopes_ids_once(self, test_catalog, monkeypatch):
+        """
+        Ensure each event's resource ids are scoped once; ObsPy's Event
+        already does so when created.
+        """
+        calls = []
+        scope = ev.Event.scope_resource_ids
+
+        def _scope(event):
+            calls.append(event)
+            return scope(event)
+
+        pycat = esc.Catalog.model_validate(test_catalog)
+        monkeypatch.setattr(ev.Event, "scope_resource_ids", _scope)
+        out = pycat.to_obspy()
+        assert len(calls) == len(test_catalog)
+        assert out == test_catalog
+        for event in out:
+            for pick in event.picks:
+                assert pick.resource_id.get_referred_object() is pick
+
     def test_round_trip(self, test_catalog):
         """Test converting from pydantic models to ObsPy."""
         pycat = esc.Catalog.model_validate(test_catalog)
