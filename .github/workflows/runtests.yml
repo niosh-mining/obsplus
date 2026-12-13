@@ -83,9 +83,10 @@ jobs:
       # upload coverage
       - name: upload coverage
         if: steps.install_obsplus.outcome == 'success'
-        uses: codecov/codecov-action@v3
+        uses: codecov/codecov-action@v5
         with:
-          file: ./coverage.xml
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage.xml
           flags: unittests
           name: PR_tests
           fail_ci_if_error: false
