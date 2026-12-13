@@ -799,6 +799,40 @@ class TestReadArrivals:
         df = arrivals_to_dataframe(origin)
         assert len(df) == len(origin.arrivals)
 
+    def test_origin_of_each_row(self, dummy_cat):
+        """Each row names the origin (and its time) its arrival belongs to."""
+        df = arrivals_to_dataframe(dummy_cat)
+        expected = [
+            (str(arr.resource_id), str(eve.preferred_origin().resource_id))
+            for eve in dummy_cat
+            for arr in eve.preferred_origin().arrivals
+        ]
+        assert list(zip(df["resource_id"], df["origin_id"])) == expected
+        times = {
+            str(eve.preferred_origin().resource_id): eve.preferred_origin().time
+            for eve in dummy_cat
+        }
+        for origin_id, time in zip(df["origin_id"], df["origin_time"]):
+            assert to_utc(time) == times[origin_id]
+
+    def test_one_dataframe_per_catalog(self, dummy_cat, monkeypatch):
+        """
+        The rows of all origins are cast in one pass, not one DataFrame per
+        origin (which made large catalogs several times slower than picks).
+        """
+        import obsplus.structures.dfextractor as dfe
+
+        calls = []
+        original = dfe.cast_dtypes
+
+        def counting(df, *args, **kwargs):
+            calls.append(len(df))
+            return original(df, *args, **kwargs)
+
+        monkeypatch.setattr(dfe, "cast_dtypes", counting)
+        df = arrivals_to_dataframe(dummy_cat)
+        assert calls == [len(df)]
+
 
 class TestReadAmplitudes:
     """Tests for reading amplitudes into dataframes."""

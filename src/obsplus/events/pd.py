@@ -335,21 +335,21 @@ def _file_to_arrivals_df(path):
 def _arrivals_from_event(event: ev.Event):
     """Return a dataframe of arrivals from an event"""
     cat = [event] if isinstance(event, ev.Event) else event
-    origins = [e.preferred_origin() for e in cat if e.preferred_origin()]
-    arr_list = []
+    origins = [o for o in (e.preferred_origin() for e in cat) if o is not None]
+    # Extract the arrivals of all origins in one call: a call per origin
+    # builds, transforms and casts one small DataFrame per origin, which
+    # dominates the run time of large catalogs.
+    arrivals, extras = [], {}
     for o in origins:
-        extras = {}
-        arrivals = o.arrivals
-        event_dict = dict(
+        origin_dict = dict(
             origin_id=str(o.resource_id), origin_time=get_reference_time(o)
         )
-        extras.update({id(arr): event_dict for arr in arrivals})
-        arrivals = arrivals_to_df(o.arrivals, extras=extras)
-        arr_list.append(arrivals)
-    if not len(arr_list):
+        extras.update({id(arr): origin_dict for arr in o.arrivals})
+        arrivals.extend(o.arrivals)
+    if not arrivals:
         return pd.DataFrame(columns=ARRIVAL_COLUMNS)
-    else:
-        return pd.concat(arr_list).reset_index(drop=True)
+    # Raw rows only: the extractor's __call__ transforms and casts them once.
+    return arrivals_to_df._base_call(arrivals, extras=extras)
 
 
 @arrivals_to_df.register(ev.Origin)
