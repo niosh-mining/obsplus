@@ -87,7 +87,7 @@ class TestDfToInventory:
         """
         # first add duplicates of fur with different start/end times
         df_from_inv["end_date"] = np.datetime64("2020-01-01", "ns")
-        sub_fur = df_from_inv[df_from_inv["station"] == "FUR"]
+        sub_fur = df_from_inv[df_from_inv["station"] == "FUR"].copy()
         year = to_timedelta64(3600) * 24 * 365
         sub_fur["end_date"] = sub_fur["start_date"] - year
         sub_fur["start_date"] = sub_fur["end_date"] - 3 * year
