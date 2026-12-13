@@ -15,6 +15,8 @@ from obspy.core import event as ev
 from obsplus.constants import (
     DEFAULT_TIME,
     LARGEDT64,
+    MAXINT64,
+    MININT64,
     SMALLDT64,
     TIME_COLUMNS,
     event_time_type,
@@ -169,28 +171,12 @@ def to_datetime64(
             return to_datetime64(default)
         return default
     elif isinstance(value, np.datetime64):
-        # The '.astype('datetime64[ns]') is necessary to make sure it really
-        # does get converted to nanoseconds
-        try:
-            new = value.astype("datetime64[ns]")
-        except OverflowError:
-            # Newer numpy raises on overflow instead of wrapping around.
-            too_late = value.astype("M8[Y]") > np.datetime64("1970", "Y")
-            new = LARGEDT64 if too_late else SMALLDT64
+        new = _datetime64_to_ns(value)
+        if new is None:
+            after_epoch = value.astype("M8[Y]").astype(np.int64) >= 0
+            new = LARGEDT64 if after_epoch else SMALLDT64
             _warn_too_large()
-            return new
-        # NOTE: This should get removed after numpy fixes their datetime issue
-        # (See #224), but this makes sure that casting to a higher precision
-        # datetime didn't cause an int64 overflow
-        if not value.dtype == np.dtype("M8[ns]"):
-            if new.astype("M8[Y]") < value.astype("M8[Y]"):
-                # The year changed, so it has this problem
-                _warn_too_large()
-                return LARGEDT64
-            else:
-                return new
-        else:
-            return new
+        return new
     elif isinstance(value, pd.Timestamp):
         # The '.astype('datetime64[ns]') is necessary to make sure it really
         # does get converted to nanoseconds
@@ -203,6 +189,26 @@ def to_datetime64(
         new = LARGEDT64 if np.sign(utc._ns) > 0 else SMALLDT64
         _warn_too_large()
         return new
+
+
+def _datetime64_to_ns(value: np.datetime64) -> np.datetime64 | None:
+    """
+    Convert a np.datetime64 to ns precision, or return None if it won't fit.
+
+    Casting a time outside the int64 ns range to ns overflows: older numpy
+    wraps around silently (see #224) and newer numpy raises. Check the range
+    with Python ints first so neither happens.
+    """
+    if np.datetime_data(value.dtype)[0] in {"ns", "ps", "fs", "as"}:
+        return value.astype("datetime64[ns]")  # always within range
+    # Only years 1677 to 2262 can fit; microseconds cannot overflow for those.
+    years = int(value.astype("M8[Y]").astype(np.int64))  # since 1970
+    if not -293 <= years <= 292:
+        return None
+    ns = int(value.astype("M8[us]").astype(np.int64)) * 1000
+    if not MININT64 < ns <= MAXINT64:  # MININT64 is NaT
+        return None
+    return np.datetime64(ns, "ns")
 
 
 @to_datetime64.register(str)
