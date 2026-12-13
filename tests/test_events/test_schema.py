@@ -61,6 +61,21 @@ class TestEvent:
         assert not len(ev2.comments)
 
 
+class TestEmptyListDefaults:
+    """Tests for list attributes that are not set."""
+
+    def test_moment_tensor_to_obspy(self):
+        """Ensure a default moment tensor converts to ObsPy."""
+        out = esc.MomentTensor().to_obspy()
+        assert out.data_used == []
+
+    def test_catalog_to_obspy_writes_quakeml(self, tmp_path):
+        """Ensure a default catalog converts to ObsPy and writes QuakeML."""
+        out = esc.Catalog().to_obspy()
+        assert out.comments == []
+        out.write(tmp_path / "catalog.xml", "QUAKEML")
+
+
 class TestConversions:
     """Tests for converting ObsPy catalogs to json."""
 
