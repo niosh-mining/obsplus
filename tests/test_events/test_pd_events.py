@@ -799,6 +799,27 @@ class TestReadArrivals:
         df = arrivals_to_dataframe(origin)
         assert len(df) == len(origin.arrivals)
 
+    def test_no_preferred_origin(self):
+        """
+        Without a preferred origin id the last origin is used, as in
+        events_to_df and get_preferred, so both tables describe the same
+        origin.
+        """
+        pick = ev.Pick(
+            time=UTCDateTime(2020, 1, 1, 0, 0, 2),
+            phase_hint="P",
+            waveform_id=ev.WaveformStreamID("XX", "S1", "", "HHZ"),
+        )
+        first = ev.Origin(time=UTCDateTime(2020, 1, 1))
+        last = ev.Origin(
+            time=UTCDateTime(2020, 1, 1),
+            arrivals=[ev.Arrival(pick_id=pick.resource_id, phase="P")],
+        )
+        cat = ev.Catalog([ev.Event(picks=[pick], origins=[first, last])])
+        df = arrivals_to_dataframe(cat)
+        assert list(df["origin_id"]) == [str(last.resource_id)]
+        assert list(df["station"]) == ["S1"]
+
 
 class TestReadAmplitudes:
     """Tests for reading amplitudes into dataframes."""
