@@ -389,7 +389,7 @@ class TestStreamBulkSplit:
     def bing_pick_bulk(self, bingham_catalog):
         """Create a dataframe from the bingham_test picks."""
         picks = obsplus.picks_to_df(bingham_catalog)
-        df = picks[list(NSLC)]
+        df = picks[list(NSLC)].copy()
         df["starttime"] = picks["time"] - to_timedelta64(1.011)
         df["endtime"] = picks["time"] + to_timedelta64(7.011)
         return df
