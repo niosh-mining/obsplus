@@ -544,7 +544,7 @@ class MomentTensor(_ModelWithResourceID):
     greens_function_id: float | None = None
     filter_id: ResourceIdentifier | None = None
     source_time_function: SourceTimeFunction | None = None
-    data_used: list[DataUsed] | None = None
+    data_used: list[DataUsed] = []
     method_id: ResourceIdentifier | None = None
     category: MomentTensorCategory | None = None
     inversion_type: MTInversionType | None = None
@@ -611,5 +611,5 @@ class Catalog(_ModelWithResourceID):
 
     events: list[Event] = []
     description: str | None = None
-    comments: list[Comment] | None = None
+    comments: list[Comment] = []
     creation_info: CreationInfo | None = None
