@@ -607,9 +607,28 @@ class Event(_ModelWithResourceID):
 
 
 class Catalog(_ModelWithResourceID):
-    """A collection of events."""
+    """
+    A collection of events.
+
+    Like an ObsPy Catalog, it has a length, can be indexed and sliced, and
+    iterates over its events. Iteration therefore yields events, not the
+    (field, value) pairs of a plain pydantic model; use ``model_dump`` or
+    ``model_fields`` for those.
+    """
 
     events: list[Event] = []
     description: str | None = None
     comments: list[Comment] | None = None
     creation_info: CreationInfo | None = None
+
+    def __len__(self) -> int:
+        return len(self.events)
+
+    def __iter__(self):  # type: ignore[override]
+        return iter(self.events)
+
+    def __getitem__(self, index):
+        """Return an event, or a catalog of the events in a slice."""
+        if isinstance(index, slice):
+            return self.model_copy(update={"events": self.events[index]})
+        return self.events[index]

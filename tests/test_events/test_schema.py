@@ -7,6 +7,7 @@ from collections.abc import Sequence
 import obsplus.events.schema as esc
 import obspy
 import obspy.core.event as ev
+import pytest
 from obsplus.constants import NSLC
 from obsplus.events.json import cat_to_dict
 
@@ -111,3 +112,42 @@ class TestConversions:
         pycat = esc.Catalog.model_validate(test_catalog)
         out = pycat.to_obspy()
         assert out == test_catalog
+
+
+class TestCatalogSequence:
+    """The pydantic Catalog behaves like a sequence of events, as in ObsPy."""
+
+    def test_len_and_index(self, test_catalog):
+        """Length and integer indexing match the ObsPy catalog."""
+        cat = esc.Catalog.model_validate(test_catalog)
+        assert len(cat) == len(test_catalog)
+        if not len(cat):
+            with pytest.raises(IndexError):
+                cat[0]
+            return
+        assert cat[0] is cat.events[0]
+        assert cat[-1] is cat.events[-1]
+
+    def test_iteration_yields_events(self, test_catalog):
+        """Iterating gives the events, not (field, value) pairs."""
+        cat = esc.Catalog.model_validate(test_catalog)
+        events = list(cat)
+        assert events == cat.events
+        assert all(isinstance(x, esc.Event) for x in events)
+
+    def test_slice_returns_catalog(self, test_catalog):
+        """A slice is a Catalog with the selected events and same metadata."""
+        cat = esc.Catalog.model_validate(test_catalog)
+        cat.description = "test"
+        sub = cat[1:]
+        assert isinstance(sub, esc.Catalog)
+        assert sub.events == cat.events[1:]
+        assert sub.description == "test"
+        assert len(cat) == len(test_catalog)  # the original is unchanged
+
+    def test_model_dump_unchanged(self, test_catalog):
+        """Serialization still sees the fields."""
+        cat = esc.Catalog.model_validate(test_catalog)
+        dumped = cat.model_dump()
+        assert len(dumped["events"]) == len(test_catalog)
+        assert esc.Catalog.model_validate(dumped).to_obspy() == test_catalog
