@@ -2,6 +2,7 @@
 Tests for converting objects into times.
 """
 
+import warnings
 from collections.abc import Sequence
 from typing import ClassVar
 
@@ -10,6 +11,7 @@ import obspy
 import pandas as pd
 import pytest
 from obsplus import get_reference_time
+from obsplus.constants import LARGEDT64, SMALLDT64
 from obsplus.utils.time import to_datetime64, to_timedelta64, to_utc
 from obspy import Catalog, UTCDateTime
 from obspy.core import event as ev
@@ -93,6 +95,40 @@ class TestToNumpyDateTime:
                 np.datetime64("2262", "Y"),
             ],
         )
+
+    def test_npdatetime64_too_small(self):
+        """Test a np.datetime64 earlier than int64 ns can represent."""
+        too_small = np.datetime64("1500-01-01")
+        with pytest.warns(UserWarning):
+            out = to_datetime64(too_small)
+        assert pd.Timestamp(out).year == 1677
+
+    @pytest.mark.parametrize("unit", ["Y", "M", "W", "D", "h", "m", "s", "ms", "us"])
+    def test_npdatetime64_range_edges(self, unit):
+        """The last times that fit convert exactly; the first that don't clip."""
+        if unit in {"Y", "M"}:  # no fixed length, so name the edges
+            edges = {"Y": ("1677", "1678", "2262", "2263")}
+            edges["M"] = ("1677-09", "1677-10", "2262-04", "2262-05")
+            low_out, low_in, high_in, high_out = (
+                np.datetime64(x, unit) for x in edges[unit]
+            )
+        else:
+            step = int(np.timedelta64(1, unit) / np.timedelta64(1, "ns"))
+            low = (np.iinfo(np.int64).min + 1) // step  # floor, below the range
+            high = np.iinfo(np.int64).max // step
+            low_out, low_in, high_in, high_out = (
+                np.datetime64(x, unit) for x in (low, low + 1, high, high + 1)
+            )
+        for inside in (low_in, high_in):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                out = to_datetime64(inside)
+            assert out.dtype == np.dtype("M8[ns]")
+            assert out == inside
+        for outside, expected in ((low_out, SMALLDT64), (high_out, LARGEDT64)):
+            with pytest.warns(UserWarning):
+                out = to_datetime64(outside)
+            assert out == expected
 
     def test_series_to_datetimes(self):
         """Series should be convertible to datetimes, return series"""
