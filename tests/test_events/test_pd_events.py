@@ -404,6 +404,60 @@ class TestCat2Df:
         assert df.associated_phase_count.iloc[0] == 42
         assert df.used_phase_count.iloc[0] == 10
 
+    def test_zero_origin_quality_kept(self):
+        """
+        Zeros in OriginQuality and OriginUncertainty are values, not missing
+        data: they must not become NaN or fall back to arrival counts.
+        """
+        t0 = UTCDateTime(2020, 1, 1)
+        pick = ev.Pick(
+            time=t0 + 2,
+            phase_hint="P",
+            waveform_id=ev.WaveformStreamID("XX", "S1", "", "HHZ"),
+        )
+        quality = ev.OriginQuality(
+            standard_error=0.0,
+            azimuthal_gap=0.0,
+            used_phase_count=0,
+            associated_phase_count=0,
+        )
+        origin = ev.Origin(
+            time=t0,
+            arrivals=[ev.Arrival(pick_id=pick.resource_id, phase="P")],
+            quality=quality,
+            origin_uncertainty=ev.OriginUncertainty(horizontal_uncertainty=0.0),
+        )
+        cols = [
+            "standard_error",
+            "azimuthal_gap",
+            "horizontal_uncertainty",
+            "used_phase_count",
+            "associated_phase_count",
+        ]
+        df = events_to_df(ev.Event(picks=[pick], origins=[origin]))
+        assert df[cols].iloc[0].to_dict() == dict.fromkeys(cols, 0)
+
+    def test_missing_origin_quality_defaults(self):
+        """Missing (None) quality values still get the defaults."""
+        t0 = UTCDateTime(2020, 1, 1)
+        pick = ev.Pick(
+            time=t0 + 2,
+            phase_hint="P",
+            waveform_id=ev.WaveformStreamID("XX", "S1", "", "HHZ"),
+        )
+        origin = ev.Origin(
+            time=t0,
+            arrivals=[ev.Arrival(pick_id=pick.resource_id, phase="P")],
+            quality=ev.OriginQuality(),
+            origin_uncertainty=ev.OriginUncertainty(),
+        )
+        ser = events_to_df(ev.Event(picks=[pick], origins=[origin])).iloc[0]
+        assert np.isnan(ser["standard_error"])
+        assert np.isnan(ser["azimuthal_gap"])
+        assert np.isnan(ser["horizontal_uncertainty"])
+        assert ser["used_phase_count"] == 1  # counted from the arrivals
+        assert ser["associated_phase_count"] == 0
+
     def test_event_bank_to_df(self, default_ebank):
         """Ensure event banks can be used to get dataframes."""
         df = obsplus.events_to_df(default_ebank)
