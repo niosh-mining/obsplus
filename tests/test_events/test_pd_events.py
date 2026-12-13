@@ -1217,3 +1217,39 @@ class TestReadBingham:
         """
         null_count = pick_df["event_id"].isnull().sum()
         assert null_count == 0 or null_count == len(pick_df)
+
+
+class TestPydanticModels:
+    """The extractors accept obsplus pydantic models (obsplus.events.schema)."""
+
+    extractors = (
+        events_to_df,
+        picks_to_df,
+        arrivals_to_dataframe,
+        amplitudes_to_dataframe,
+        station_magnitudes_to_dataframe,
+        magnitudes_to_dataframe,
+    )
+
+    @pytest.fixture(scope="class")
+    def pydantic_catalog(self, bingham_dataset):
+        """The bingham_test catalog as a pydantic model."""
+        from obsplus.events.schema import Catalog
+
+        cat = bingham_dataset.event_client.get_events()
+        return Catalog.model_validate(cat)
+
+    @pytest.mark.parametrize("extractor", extractors)
+    def test_catalog(self, pydantic_catalog, extractor):
+        """A pydantic catalog gives the same frame as its ObsPy form."""
+        expected = extractor(pydantic_catalog.to_obspy())
+        out = extractor(pydantic_catalog)
+        assert len(out)
+        pd.testing.assert_frame_equal(out, expected)
+
+    @pytest.mark.parametrize("extractor", extractors)
+    def test_event(self, pydantic_catalog, extractor):
+        """A single pydantic event works too."""
+        event = pydantic_catalog.events[0]
+        expected = extractor(event.to_obspy())
+        pd.testing.assert_frame_equal(extractor(event), expected)

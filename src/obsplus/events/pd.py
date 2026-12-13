@@ -30,6 +30,7 @@ from obsplus.constants import (
     STATION_MAGNITUDE_COLUMNS,
     STATION_MAGNITUDE_DTYPES,
 )
+from obsplus.events import schema as _schema
 from obsplus.interfaces import BankType, EventClient
 from obsplus.structures.dfextractor import (
     DataFrameExtractor,
@@ -68,6 +69,33 @@ station_magnitudes_to_df = DataFrameExtractor(
 magnitudes_to_df = DataFrameExtractor(
     ev.Magnitude, MAGNITUDE_COLUMNS, column_funcs=standard_column_transforms
 )
+
+
+def _from_pydantic(extractor):
+    """
+    Register obsplus pydantic event models (schema.Catalog, schema.Event,
+    ...) with an extractor by converting them to ObsPy objects first.
+
+    Without this the extractor's fallback treats the model as an iterable
+    of objects, and iterating a pydantic model yields (name, value) tuples.
+    """
+
+    @extractor.register(_schema._ObsPyModel)
+    def _pydantic_to_df(obj, **kwargs):
+        return extractor(obj.to_obspy(), **kwargs)
+
+    return extractor
+
+
+for _extractor in (
+    events_to_df,
+    picks_to_df,
+    arrivals_to_df,
+    amplitudes_to_df,
+    station_magnitudes_to_df,
+    magnitudes_to_df,
+):
+    _from_pydantic(_extractor)
 
 
 class _OriginQualityExtractor:
