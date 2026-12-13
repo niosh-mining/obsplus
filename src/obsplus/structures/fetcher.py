@@ -519,8 +519,8 @@ class Fetcher:
         List of tuples of the form:
             [(network, station, location, channel, starttime, endtime)]
         """
-        station_df = self.station_df.copy()
-        inv = station_df[filter_index(station_df, **kwargs)]
+        station_df = self.station_df
+        inv = station_df[filter_index(station_df, **kwargs)].copy()
         # replace None/Nan with larger number
         inv.loc[inv["end_date"].isnull(), "end_date"] = LARGEDT64
         inv["end_date"] = inv["end_date"].astype("datetime64[ns]")
@@ -546,7 +546,7 @@ class Fetcher:
             df["starttime"] = starttime
             df["endtime"] = endtime
         # remove any rows that don't have defined start/end times
-        out = df[~(df["starttime"].isnull() | df["endtime"].isnull())]
+        out = df[~(df["starttime"].isnull() | df["endtime"].isnull())].copy()
         # ensure we have UTCDateTime objects
         out["starttime"] = [to_utc(x) for x in out["starttime"]]
         out["endtime"] = [to_utc(x) for x in out["endtime"]]
