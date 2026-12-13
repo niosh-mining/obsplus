@@ -259,10 +259,18 @@ class WaveformStreamID(_ObsPyModel):
     @classmethod
     def parse_seed_id(cls, values):
         """Parse seed IDs if needed."""
+        # work on a copy so the input (eg an ObsPy WaveformStreamID) is unchanged
+        if isinstance(values, dict):
+            values = dict(values)
+        else:
+            names = [x for x in cls.model_fields if hasattr(values, x)]
+            if not names:  # not a waveform id; let pydantic raise
+                return values
+            values = {x: getattr(values, x) for x in names}
         seed_str = values.get("seed_string", None)
         # need to add seed_str
         if not seed_str:
-            seed = ".".join([values[f"{x}_code"] for x in NSLC])
+            seed = ".".join([values.get(f"{x}_code") or "" for x in NSLC])
             values["seed_string"] = seed
             return values
         # need to get other codes from seed_str
