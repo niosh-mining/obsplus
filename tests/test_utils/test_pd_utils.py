@@ -82,6 +82,15 @@ class TestCastDtypes:
         out = upd.cast_dtypes(simple_df, {"time": str})
         assert all([isinstance(x, str) for x in out["time"]])
 
+    def test_input_unchanged(self):
+        """Ensure the input is not modified unless inplace is True."""
+        df = pd.DataFrame({"name": ["a", np.nan], "value": [1.0, 2.0]})
+        expected = df.copy()
+        out = upd.cast_dtypes(df, {"name": str, "value": int})
+        assert out is not df
+        pd.testing.assert_frame_equal(df, expected)
+        assert out["name"].tolist() == ["a", ""]
+
     def test_time_dtype(self, time_df):
         """Test time dtype."""
         out1 = upd.cast_dtypes(time_df, {"time": "ops_datetime"})["time"]
