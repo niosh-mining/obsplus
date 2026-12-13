@@ -70,6 +70,12 @@ magnitudes_to_df = DataFrameExtractor(
 )
 
 
+def _value_or_default(obj, attr, default):
+    """Return obj.attr, or default if it is missing or None (but not 0)."""
+    value = getattr(obj, attr, None)
+    return default if value is None else value
+
+
 class _OriginQualityExtractor:
     """
     A class encapsulating logic for getting information about origin quality.
@@ -118,14 +124,14 @@ class _OriginQualityExtractor:
         )
         quality = getattr(origin, "quality", ev.OriginQuality())
         for attr, default in quality_attrs:
-            out[attr] = getattr(quality, attr, None) or default
+            out[attr] = _value_or_default(quality, attr, default)
 
     def _get_origin_uncertainty(self, origin, out):
         """Get information from uncertainty."""
         uncert_attrs = (("horizontal_uncertainty", np.nan),)
         uncert = getattr(origin, "origin_uncertainty", ev.OriginUncertainty())
         for attr, default in uncert_attrs:
-            out[attr] = getattr(uncert, attr, default) or default
+            out[attr] = _value_or_default(uncert, attr, default)
 
     def _get_depth_uncertainty_info(self, origin, out):
         """Get info from depth info."""
