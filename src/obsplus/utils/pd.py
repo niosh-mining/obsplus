@@ -175,7 +175,7 @@ def cast_dtypes(
     inplace
         If true perform operation in place.
     """
-    df = df if not inplace else df.copy()
+    df = df.copy() if not inplace else df
     # get overlapping columns, column functions, and pandas support dtypes
     overlap = set(dtype) & set(df.columns)
     column_funcs = {
