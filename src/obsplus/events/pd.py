@@ -363,7 +363,9 @@ def _file_to_arrivals_df(path):
 def _arrivals_from_event(event: ev.Event):
     """Return a dataframe of arrivals from an event"""
     cat = [event] if isinstance(event, ev.Event) else event
-    origins = [o for o in (e.preferred_origin() for e in cat) if o is not None]
+    # The preferred origin, else the last one, as events_to_df uses.
+    origins = [get_preferred(e, "origin") for e in cat]
+    origins = [o for o in origins if o is not None]
     # Extract the arrivals of all origins in one call: a call per origin
     # builds, transforms and casts one small DataFrame per origin, which
     # dominates the run time of large catalogs.
