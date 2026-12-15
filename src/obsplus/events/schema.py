@@ -541,7 +541,7 @@ class MomentTensor(_ModelWithResourceID):
     double_couple: float | None = None
     clvd: float | None = None
     iso: float | None = None
-    greens_function_id: float | None = None
+    greens_function_id: ResourceIdentifier | None = None
     filter_id: ResourceIdentifier | None = None
     source_time_function: SourceTimeFunction | None = None
     data_used: list[DataUsed] | None = None

@@ -32,6 +32,17 @@ class TestResourceID:
         assert out.id == rid
 
 
+class TestMomentTensor:
+    """Tests for the moment tensor model."""
+
+    def test_greens_function_id_round_trip(self):
+        """Ensure greens_function_id is a resource id, as in ObsPy."""
+        rid = ev.ResourceIdentifier("smi:local/greens_function")
+        mt = ev.MomentTensor(greens_function_id=rid, data_used=[])
+        out = esc.MomentTensor.model_validate(mt).to_obspy()
+        assert out.greens_function_id == rid
+
+
 class TestWaveformID:
     """Test the waveform id object"""
 
