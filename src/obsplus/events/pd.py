@@ -108,8 +108,8 @@ class _OriginQualityExtractor:
 
     def _get_picks_linked_to_amps(self, eve, arrival_set):
         """Make sure the picks exists the amplitudes point to."""
-        for pick in eve.picks:
-            pick.resource_id.set_referred_object(pick)
+        # Match picks by id string; binding resource ids here would change
+        # what other (unscoped) ids with the same string resolve to.
         pick_dict = {str(p.resource_id): p for p in eve.picks}
         missing = set(arrival_set) - set(pick_dict)
         if missing:
