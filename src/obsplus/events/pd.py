@@ -111,9 +111,13 @@ class _OriginQualityExtractor:
         for pick in eve.picks:
             pick.resource_id.set_referred_object(pick)
         pick_dict = {str(p.resource_id): p for p in eve.picks}
-        assert set(arrival_set).issubset(
-            set(pick_dict)
-        ), "arrivals link to non-existent picks"
+        missing = set(arrival_set) - set(pick_dict)
+        if missing:
+            msg = (
+                f"arrivals of event {eve.resource_id} link to picks that are "
+                f"not in the event: {sorted(missing)}"
+            )
+            raise ValueError(msg)
         return pick_dict
 
     def _get_pick_count(self, phase, pict_dict):

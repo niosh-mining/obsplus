@@ -435,6 +435,25 @@ class TestCat2Df:
         """
 
 
+class TestDanglingArrivals:
+    """Arrivals whose pick is not in the event."""
+
+    def test_value_error(self):
+        """A clear ValueError, not an AssertionError, names the pick."""
+        pick = ev.Pick(
+            time=UTCDateTime(2020, 1, 1, 0, 0, 2),
+            waveform_id=ev.WaveformStreamID("XX", "S1", "", "HHZ"),
+        )
+        origin = ev.Origin(
+            time=UTCDateTime(2020, 1, 1),
+            arrivals=[ev.Arrival(pick_id="smi:local/missing", phase="P")],
+        )
+        event = ev.Event(picks=[pick], origins=[origin])
+        event.preferred_origin_id = origin.resource_id
+        with pytest.raises(ValueError, match="smi:local/missing"):
+            events_to_df(ev.Catalog([event]))
+
+
 class TestLongitude:
     """
     Tests for ensuring longitudes get mapped to a domain of -180 to 180
