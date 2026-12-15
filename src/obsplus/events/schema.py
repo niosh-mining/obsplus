@@ -482,16 +482,22 @@ class Axis(_ObsPyModel):
     """Axis"""
 
     azimuth: float | None = None
+    azimuth_errors: QuantityError | None = None
     plunge: float | None = None
+    plunge_errors: QuantityError | None = None
     length: float | None = None
+    length_errors: QuantityError | None = None
 
 
 class NodalPlane(_ObsPyModel):
     """Nodal Plane"""
 
     strike: float | None = None
+    strike_errors: QuantityError | None = None
     dip: float | None = None
+    dip_errors: QuantityError | None = None
     rake: float | None = None
+    rake_errors: QuantityError | None = None
 
 
 class NodalPlanes(_ObsPyModel):
@@ -557,6 +563,8 @@ class MomentTensor(_ModelWithResourceID):
     category: MomentTensorCategory | None = None
     inversion_type: MTInversionType | None = None
     creation_info: CreationInfo | None = None
+
+    comments: list[Comment] = []
 
 
 class FocalMechanism(_ModelWithResourceID):

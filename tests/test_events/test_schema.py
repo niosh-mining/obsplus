@@ -159,6 +159,19 @@ class TestConversions:
         assert len(out.events) == len(test_catalog.events)
         self.assert_lens_equal(out, test_catalog)
 
+    def test_focal_mechanism_round_trip(self):
+        """Ensure axis and nodal plane errors and moment tensor comments are kept."""
+        err = ev.QuantityError(uncertainty=5.0)
+        axis = ev.Axis(azimuth=10.0, plunge=20.0, length=1.0, azimuth_errors=err)
+        plane = ev.NodalPlane(strike=10.0, dip=20.0, rake=30.0, dip_errors=err)
+        fm = ev.FocalMechanism(
+            nodal_planes=ev.NodalPlanes(nodal_plane_1=plane),
+            principal_axes=ev.PrincipalAxes(t_axis=axis, p_axis=axis),
+            moment_tensor=ev.MomentTensor(comments=[ev.Comment(text="hello")]),
+        )
+        out = esc.FocalMechanism.model_validate(fm).to_obspy()
+        assert out == fm
+
     def test_from_json(self, test_catalog):
         """Ensure the catalog can be created from json."""
         catalog_dict = cat_to_dict(test_catalog)
