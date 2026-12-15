@@ -142,6 +142,16 @@ class TestConversions:
         pydantic_event = esc.Event.model_validate(event)
         assert isinstance(pydantic_event, esc.Event)
 
+    def test_to_obspy_no_warnings(self, recwarn):
+        """
+        Ensure to_obspy emits no warnings, eg pydantic's deprecation of
+        model_fields on instances.
+        """
+        pycat = esc.Catalog.model_validate(obspy.read_events())
+        recwarn.clear()
+        pycat.to_obspy()
+        assert not [w for w in recwarn if w.filename == esc.__file__]
+
     def test_from_obspy_catalog(self, test_catalog):
         """Ensure pydantic models can be generated from Obspy objects"""
         out = esc.Catalog.model_validate(test_catalog)

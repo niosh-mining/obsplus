@@ -170,7 +170,7 @@ class _ObsPyModel(BaseModel):
         # to model dump because that is recursive, so we use this
         # ugly hack to just get all attributes
         out = {}
-        for i in self.model_fields:
+        for i in type(self).model_fields:
             val = getattr(self, i)
             if isinstance(val, list | tuple):
                 out[i] = [self._convert_to_obspy(x) for x in val]
