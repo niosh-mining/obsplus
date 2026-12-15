@@ -10,6 +10,7 @@ import obspy.core.event as ev
 import pytest
 from obsplus.constants import NSLC
 from obsplus.events.json import cat_to_dict
+from pydantic import ValidationError
 
 
 class TestResourceID:
@@ -52,6 +53,28 @@ class TestWaveformID:
         out = esc.WaveformStreamID(seed_string=seed_id)
         for name, value in zip(NSLC, seed_id.split(".")):
             assert getattr(out, f"{name}_code") == value
+
+    def test_obspy_input_unchanged(self, recwarn):
+        """Ensure validating an ObsPy waveform id does not modify it."""
+        wid = ev.WaveformStreamID(seed_string="UU.TMU.01.HHZ")
+        out = esc.WaveformStreamID.model_validate(wid)
+        assert out.seed_string == "UU.TMU.01.HHZ"
+        assert "seed_string" not in wid.__dict__
+        assert not [w for w in recwarn if "seed_string" in str(w.message)]
+
+    def test_missing_codes(self):
+        """Ensure waveform ids with missing codes, eg no location, work."""
+        wid = ev.WaveformStreamID("UU", "TMU", None, "HHZ")
+        pick = ev.Pick(waveform_id=wid)
+        out = esc.Pick.model_validate(pick)
+        assert out.waveform_id.seed_string == "UU.TMU..HHZ"
+        assert out.to_obspy().waveform_id == wid
+        assert esc.WaveformStreamID().to_obspy() == ev.WaveformStreamID()
+
+    def test_invalid_input(self):
+        """Ensure input which is not a waveform id raises a ValidationError."""
+        with pytest.raises(ValidationError):
+            esc.WaveformStreamID.model_validate("UU.TMU.01.HHZ")
 
 
 class TestEvent:
