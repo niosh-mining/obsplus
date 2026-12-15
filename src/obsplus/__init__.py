@@ -4,11 +4,6 @@ ObsPlus: A Pandas-Centric ObsPy Expansion Pack
 
 # -------------------- pull key objects to package level
 
-# turn off chained assignment warnings (consider not doing this)
-import pandas as pd
-
-pd.options.mode.chained_assignment = None
-
 # json conversions
 from obsplus.events.json import json_to_cat, cat_to_json, cat_to_dict
 from obsplus.utils.events import bump_creation_version, duplicate_events, get_preferred

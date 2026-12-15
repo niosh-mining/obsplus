@@ -2,6 +2,9 @@
 Tests for the pandas utilites.
 """
 
+import subprocess
+import sys
+
 import numpy as np
 import obsplus
 import obsplus.utils.pd as upd
@@ -241,3 +244,14 @@ class TestMisc:
         """Test when replace is non the dataframe is simply returned."""
         out = upd.replace_or_swallow(waveform_df, None)
         assert out.equals(waveform_df)
+
+
+def test_import_keeps_pandas_options():
+    """Ensure importing obsplus does not change global pandas options."""
+    code = (
+        "import pandas as pd\n"
+        "before = pd.get_option('mode.chained_assignment')\n"
+        "import obsplus\n"
+        "assert pd.get_option('mode.chained_assignment') == before\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)

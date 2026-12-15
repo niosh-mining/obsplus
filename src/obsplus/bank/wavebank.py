@@ -462,7 +462,7 @@ class WaveBank(_Bank):
             )  # Handles data overlaps
             gap_index = cum_max < shifted_starttimes
             # create a dataframe of gaps
-            df = dd[gap_index]
+            df = dd[gap_index].copy()
             df["starttime"] = dd.endtime[gap_index]
             df["endtime"] = shifted_starttimes[gap_index]
             df["gap_duration"] = df["endtime"] - df["starttime"]
@@ -547,7 +547,7 @@ class WaveBank(_Bank):
                     1
                 )  # End of the gap is the start of the next data segment
                 starttime.name = "starttime"
-                endtime = df["starttime"]  # Start of the gap is end of the data segment
+                endtime = df["starttime"].copy()  # Start of gap is end of data
                 endtime.name = "endtime"
                 # Fill in the missing values
                 starttime[0] = ser.starttime
