@@ -2,15 +2,19 @@
 tests for converting to/from json
 """
 
+import copy
 import tempfile
+from functools import cache
 from typing import ClassVar
 
+import obsplus.events.schema as esc
 import obspy
 import obspy.core.event as ev
 import pytest
 from obsplus import cat_to_dict, cat_to_json, json_to_cat
 from obsplus.utils.misc import yield_obj_parent_attr
 from obspy.core.event import Catalog, CreationInfo, Event
+from obspy.core.util import AttribDict
 
 
 def _remove_empty_quantity_errors(catalog):
@@ -88,6 +92,88 @@ class TestCat2Json:
         assert isinstance(out, str)
         cat_again = json_to_cat(out)
         assert len(cat_again) == len(events)
+
+
+def _attributes(obj, path="catalog", out=None):
+    """Map the path of each attribute in a catalog to its value and the value's id."""
+    out = {} if out is None else out
+    if isinstance(obj, list):
+        for num, item in enumerate(obj):
+            _attributes(item, f"{path}[{num}]", out)
+    elif isinstance(obj, AttribDict | Catalog | ev.ResourceIdentifier):
+        for name, value in vars(obj).items():
+            out[f"{path}.{name}"] = (id(value), repr(value))
+            _attributes(value, f"{path}.{name}", out)
+    return out
+
+
+class _ReadOnlyList(list):
+    """A list which refuses changes."""
+
+    def _refuse(self, *args):
+        raise TypeError("list is read only")
+
+    __setitem__ = __delitem__ = __iadd__ = __imul__ = _refuse
+    append = extend = insert = pop = remove = clear = sort = reverse = _refuse
+
+
+@cache
+def _read_only_class(cls):
+    """Return a subclass of an ObsPy class whose instances refuse changes."""
+
+    def refuse(self, *args):
+        raise TypeError(f"{cls.__name__} is read only")
+
+    methods = ("__setattr__", "__delattr__", "__setitem__", "__delitem__")
+    return type(cls.__name__, (cls,), dict.fromkeys(methods, refuse))
+
+
+def _make_read_only(obj):
+    """Make a catalog and every object and list in it refuse changes."""
+    if isinstance(obj, list):
+        for item in obj:
+            _make_read_only(item)
+    elif isinstance(obj, AttribDict | Catalog | ev.ResourceIdentifier):
+        for name, value in list(vars(obj).items()):
+            if isinstance(value, list):
+                value = vars(obj)[name] = _ReadOnlyList(value)
+            _make_read_only(value)
+        object.__setattr__(obj, "__class__", _read_only_class(type(obj)))
+    return obj
+
+
+class TestInputUnchanged:
+    """Ensure validation and json conversion do not modify their input."""
+
+    funcs: ClassVar = {
+        "model_validate": esc.Catalog.model_validate,
+        "cat_to_dict": cat_to_dict,
+        "cat_to_json": cat_to_json,
+        "Catalog.to_json": Catalog.to_json,
+    }
+
+    @pytest.fixture(params=list(funcs))
+    def func(self, request):
+        """Return a function which should not modify its input."""
+        return self.funcs[request.param]
+
+    def test_catalog_unchanged(self, test_catalog, func):
+        """Ensure the catalog, its objects and their attributes are unchanged."""
+        catalog = copy.deepcopy(test_catalog)
+        expected = copy.deepcopy(catalog)
+        attributes = _attributes(catalog)
+        func(catalog)
+        assert _attributes(catalog) == attributes
+        assert catalog == expected
+
+    def test_read_only_catalog(self, test_catalog, func):
+        """Ensure a catalog which refuses changes can be converted."""
+        catalog = _make_read_only(copy.deepcopy(test_catalog))
+        with pytest.raises(TypeError, match="read only"):
+            catalog.description = "changed"
+        with pytest.raises(TypeError, match="read only"):
+            catalog.events.append(Event())
+        func(catalog)
 
 
 class TestSerializeUTCDateTime:
