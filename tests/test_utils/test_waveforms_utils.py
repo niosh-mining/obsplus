@@ -27,6 +27,7 @@ from obsplus.utils.waveforms import (
     trim_event_stream,
 )
 from obspy import UTCDateTime
+from obspy.core.trace import Stats
 
 
 class TestGetWaveformClient:
@@ -109,6 +110,33 @@ class TestTrimEventStream:
         st = obspy.read() + obspy.read()
         out = trim_event_stream(st, merge=None)
         assert len(out) == 3
+
+
+class _ReadOnlyStats(Stats):
+    """Stats which refuse changes, but can still be copied."""
+
+    def __setitem__(self, key, value):
+        raise TypeError("stats are read only")
+
+    __setattr__ = __setitem__
+
+    def __setstate__(self, state):
+        """Set the state of a copy, as Stats.__setstate__ but without __setitem__."""
+        self.__dict__.update(state)
+        Stats.__setitem__(self, "sampling_rate", state["sampling_rate"])
+
+
+class _ReadOnlyTrace(obspy.Trace):
+    """A trace which refuses changes to its data and stats, like some subclasses."""
+
+    def __init__(self, data, header):
+        super().__init__(data, header)
+        object.__setattr__(self.stats, "__class__", _ReadOnlyStats)
+
+    def __setattr__(self, key, value):
+        if key == "data":
+            raise TypeError("data is read only")
+        super().__setattr__(key, value)
 
 
 class TestMergeStream:
@@ -233,6 +261,41 @@ class TestMergeStream:
         """Ensure high sampling rate overlapped data still work."""
         # if this runs the test passes due to unmerged assert in function
         merge_traces(gapped_high_sample_stream)
+
+    @pytest.mark.parametrize("trace_class", [obspy.Trace, _ReadOnlyTrace])
+    @pytest.mark.parametrize("inplace", [False, True])
+    def test_input_unchanged(self, trace_class, inplace):
+        """
+        Ensure merging builds new traces rather than changing the input
+        traces, so the input is unchanged and traces which refuse changes
+        can be merged.
+        """
+        st1 = obspy.read()
+        st2 = obspy.read()
+        for tr1, tr2 in zip(st1, st2):
+            tr2.stats.starttime = tr1.stats.starttime + 10
+        st = st1 + st2
+        expected = st.copy().merge(1).split()
+        st_in = obspy.Stream([trace_class(tr.data, tr.stats) for tr in st])
+        if trace_class is _ReadOnlyTrace:
+            with pytest.raises(TypeError, match="read only"):
+                st_in[0].data = st_in[0].data[1:]
+            with pytest.raises(TypeError, match="read only"):
+                copy.deepcopy(st_in[0]).stats.npts = 10
+        before = copy.deepcopy(st_in)
+        data = [tr.data for tr in st_in]
+        out = merge_traces(st_in, inplace=inplace)
+        assert out == expected
+        assert st_in == before
+        assert all(tr.data is array for tr, array in zip(st_in, data))
+
+    def test_sampling_rate_unchanged(self):
+        """Ensure merged traces keep the exact sampling rate, eg 49 Hz."""
+        tr1 = obspy.Trace(np.zeros(100), header={"sampling_rate": 49.0})
+        tr2 = tr1.copy()
+        tr2.stats.starttime += 1
+        (out,) = merge_traces(obspy.Stream([tr1, tr2]))
+        assert out.stats.sampling_rate == 49.0
 
 
 class TestStream2Contiguous:
