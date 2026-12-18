@@ -231,7 +231,9 @@ def merge_traces(st: trace_sequence, inplace=False) -> obspy.Stream:
     st
         The input stream to merge.
     inplace
-        If True st is modified in place.
+        If True, do not copy the traces in st; traces which need no merging
+        are returned as they are. Merged traces are always new traces, so st
+        is never modified.
 
     Returns
     -------
@@ -283,8 +285,15 @@ def merge_traces(st: trace_sequence, inplace=False) -> obspy.Stream:
             start_ind = np.searchsorted(t, to_datetime64(tr.stats.starttime))
             y[start_ind : start_ind + len(tr.data)] = tr.data
             has_filled[start_ind : start_ind + len(tr.data)] = 1
-        gtraces[0].data = y
-        merged_traces.append(gtraces[0])
+        # Build a new trace rather than assigning data to an input trace, which
+        # may refuse it. Copy the stats into the new trace's own Stats as
+        # copy.deepcopy does, which keeps them exactly; passing them as a header
+        # would not (setting delta recomputes sampling_rate as 1 / delta), and a
+        # deep copy of an input's stats may refuse changes like the input.
+        merged = obspy.Trace(data=y)
+        merged.stats.__setstate__(copy.deepcopy(gtraces[0].stats.__getstate__()))
+        merged.stats.npts = len(y)
+        merged_traces.append(merged)
         assert np.all(has_filled), "some values not filled in!"
     return obspy.Stream(traces=merged_traces)
 
