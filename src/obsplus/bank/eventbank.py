@@ -7,10 +7,9 @@ from __future__ import annotations
 import inspect
 import os
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from concurrent.futures import Executor
-from functools import partial, reduce
-from operator import add
+from functools import partial
 from os.path import getmtime
 from pathlib import Path
 
@@ -398,24 +397,44 @@ class EventBank(_Bank):
         ----------
         {get_events_params}
         """
+        return obspy.Catalog(events=list(self.yield_events(**kwargs)))
+
+    @compose_docstring(get_events_params=get_events_parameters)
+    def yield_events(self, **kwargs) -> Iterator[ev.Event]:
+        """
+        Yield individual events matching the same query as :meth:`get_events`.
+
+        Parameters
+        ----------
+        {get_events_params}
+
+        Yields
+        ------
+        obspy.core.event.Event
+            One matching event at a time, in the same order as get_events.
+
+        Notes
+        -----
+        The first iteration reads the matching index entries. In serial mode
+        each file is read on demand, including all events stored in that file.
+        With an executor, at most one batch of files is submitted at a time.
+        """
         ind = self.read_index(**kwargs)
-        eids = ind["event_id"]
-        file_paths = ind["path"]
-        paths = str(self.bank_path) + os.sep + _natify_paths(file_paths)
-        paths.drop_duplicates(inplace=True)
+        event_ids = set(ind["event_id"])
+        paths = str(self.bank_path) + os.sep + _natify_paths(ind["path"])
+        paths = paths.drop_duplicates().to_numpy()
         read_func = partial(try_read_catalog, format=self.format)
-        # Divide work evenly between workers, with a min chunksize of 1.
-        chunksize = len(paths) // self._max_workers or 1
-        map_kwargs = dict(chunksize=chunksize)
-        try:
-            mapped_values = self._map(read_func, paths.values, **map_kwargs)
-            non_none_values = (x for x in mapped_values if x is not None)
-            cat = reduce(add, non_none_values)
-        except TypeError:  # empty events
-            cat = obspy.Catalog()
-        # Make sure only the events of interest are included
-        events = [eve for eve in cat if eve.resource_id.id in eids.values]
-        return obspy.Catalog(events=events)
+        # Executor.map may eagerly submit its entire input. Bound read-ahead
+        # so stopping early does not schedule every file in a large bank.
+        batch_size = self._max_workers
+        for start in range(0, len(paths), batch_size):
+            batch = paths[start : start + batch_size]
+            for catalog in self._map(read_func, batch):
+                if catalog is None:
+                    continue
+                for event in catalog:
+                    if event.resource_id.id in event_ids:
+                        yield event
 
     def ids_in_bank(self, event_id: str | Sequence[str]) -> set[str]:
         """

@@ -603,6 +603,65 @@ class TestReadIndexQueries:
         assert len(out) == 2
 
 
+class TestYieldEvents:
+    """Iterating a bank should respect queries without reading every file."""
+
+    @pytest.fixture
+    def indexed_bank(self, tmp_path):
+        """Write two files, one containing multiple events."""
+        cat = obspy.read_events()
+        cat[:2].write(str(tmp_path / "first.xml"), "QUAKEML")
+        cat[2:].write(str(tmp_path / "second.xml"), "QUAKEML")
+        bank = EventBank(tmp_path)
+        bank.update_index()
+        return bank
+
+    def test_lazy_reads(self, indexed_bank, monkeypatch):
+        """An indexed, serial bank should read each matching file once, on demand."""
+        from inspect import isgenerator
+        from unittest.mock import Mock
+
+        from obsplus.bank import eventbank
+
+        reader = Mock(wraps=eventbank.try_read_catalog)
+        monkeypatch.setattr(eventbank, "try_read_catalog", reader)
+        events = indexed_bank.yield_events()
+        assert isgenerator(events)
+        reader.assert_not_called()
+        first = next(events)
+        assert isinstance(first, ev.Event)
+        assert reader.call_count == 1
+        remaining = list(events)
+        assert len(remaining) == 2
+        assert reader.call_count == 2
+
+    def test_filter_within_file(self, indexed_bank):
+        """Return only the requested event even if its file contains others."""
+        event_id = str(obspy.read_events()[1].resource_id)
+        events = list(indexed_bank.yield_events(event_id=event_id))
+        assert [str(event.resource_id) for event in events] == [event_id]
+
+    def test_empty(self, indexed_bank):
+        """An empty selection should yield no events."""
+        assert list(indexed_bank.yield_events(minmagnitude=99)) == []
+
+    def test_missing_file(self, indexed_bank):
+        """A missing catalog should not hide the remaining events."""
+        (indexed_bank.bank_path / "first.xml").unlink()
+        with pytest.warns(UserWarning, match="failed to read"):
+            events = list(indexed_bank.yield_events())
+        assert len(events) == 1
+
+    def test_executor(self, indexed_bank):
+        """Parallel reads should produce the same events in the same order."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        expected = indexed_bank.get_events()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            indexed_bank.executor = pool
+            assert list(indexed_bank.yield_events()) == expected.events
+
+
 class TestGetEvents:
     """tests for pulling events out of the bank"""
 
