@@ -208,6 +208,37 @@ class TestBankBasics:
         # make sure all file paths are in the index
         check_index_paths(ta_bank_no_index)
 
+    def test_reindex_unchanged_file(self, tmp_path):
+        """A file marked for reindexing should not accumulate identical rows."""
+        stream = obspy.read()
+        path = tmp_path / "one.mseed"
+        stream.write(str(path), format="MSEED")
+        bank = WaveBank(tmp_path).update_index()
+        before = bank.read_index()
+        assert len(before) == len(stream)
+
+        # Replace the file so it is considered new on all platforms.
+        path.unlink()
+        stream.write(str(path), format="MSEED")
+        bank.update_index()
+        after = WaveBank(tmp_path).read_index()
+        pd.testing.assert_frame_equal(after, before)
+
+    def test_update_overlapping_files(self, tmp_path):
+        """Keep a new channel and a new path even when time windows overlap."""
+        stream = obspy.read()
+        path = tmp_path / "first.mseed"
+        stream[:1].write(str(path), format="MSEED")
+        bank = WaveBank(tmp_path).update_index()
+        path.unlink()
+        stream.write(str(path), format="MSEED")
+        shutil.copyfile(path, tmp_path / "second.mseed")
+        bank.update_index()
+        rows = bank.read_index()
+        assert len(rows) == 2 * len(stream)
+        assert not rows.duplicated().any()
+        assert rows["path"].nunique() == 2
+
     def test_update_index_bumps_only_for_new_files(self, ta_bank_index):
         """
         Test that updating the index does not modify the last_updated
