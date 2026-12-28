@@ -278,7 +278,7 @@ class WaveBank(_Bank):
     def _write_update(self, update_df, update_time):
         """Convert updates to dataframe, then append to index table"""
         # read in dataframe and prepare for input into hdf5 index
-        df = self._prep_write_df(update_df)
+        df = self._prep_write_df(update_df).drop_duplicates(ignore_index=True)
         with pd.HDFStore(self.index_path) as store:
             node = self._index_node
             try:
@@ -288,8 +288,10 @@ class WaveBank(_Bank):
                     node, df, min_itemsize=self.min_itemsize, **self.hdf_kwargs
                 )
             else:
-                df.index += nrows
-                store.append(node, df, append=True, **self.hdf_kwargs)
+                df = self._new_index_rows(store, df)
+                if not df.empty:
+                    df.index += nrows
+                    store.append(node, df, append=True, **self.hdf_kwargs)
             # update timestamp
             update_time = time.time() if update_time is None else update_time
             store.put(self._time_node, pd.Series(update_time))
@@ -298,6 +300,21 @@ class WaveBank(_Bank):
             if self._meta_node not in store:
                 meta = self._make_meta_table()
                 store.put(self._meta_node, meta, format="table")
+
+    def _new_index_rows(self, store, df):
+        """Exclude exact repeats when files are copied or touched (#268)."""
+        pending = set(df.itertuples(index=False, name=None))
+        paths = df["path"].unique()
+        # Keep each path query below pandas' 31-selector limit so PyTables
+        # can filter on disk instead of loading the entire index.
+        batches = (paths[i : i + 30].tolist() for i in range(0, len(paths), 30))
+        for batch in batches:
+            existing = store.select(self._index_node, where="path in batch")
+            pending.difference_update(
+                existing[df.columns].itertuples(index=False, name=None)
+            )
+        keep = [row in pending for row in df.itertuples(index=False, name=None)]
+        return df.loc[keep].reset_index(drop=True)
 
     def _prep_write_df(self, df):
         """Prepare the dataframe to put it into the HDF5 store."""
