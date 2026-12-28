@@ -7,8 +7,35 @@ from collections.abc import Sequence
 import obsplus.events.schema as esc
 import obspy
 import obspy.core.event as ev
+import pytest
 from obsplus.constants import NSLC
 from obsplus.events.json import cat_to_dict
+from pydantic import ValidationError
+
+
+class TestOriginTime:
+    """Invalid UTC inputs should be reported at the affected field."""
+
+    @pytest.mark.parametrize("time", [None, "garbage", float("inf")])
+    def test_invalid_time(self, time):
+        """Bad values must not bypass Pydantic's validation error handling."""
+        with pytest.raises(ValidationError) as exc:
+            esc.Origin(time=time)
+        assert exc.value.errors()[0]["loc"] == ("time",)
+
+    def test_nested_time(self):
+        """A catalog error identifies the event and origin containing the time."""
+        data = {"events": [{}, {"origins": [{"time": "invalid"}]}]}
+        with pytest.raises(ValidationError) as exc:
+            esc.Catalog.model_validate(data)
+        assert exc.value.errors()[0]["loc"] == ("events", 1, "origins", 0, "time")
+
+    def test_valid_times(self):
+        """Preserve UTC conversion, sub-second precision and optional nulls."""
+        time = obspy.UTCDateTime("2020-01-01T00:00:00.123456Z")
+        assert esc.Origin(time=time).time == time.datetime
+        assert esc.Origin(time="2020-01-01T02:00:00.123456+02:00").time == time.datetime
+        assert esc.CreationInfo(creation_time=None).creation_time is None
 
 
 class TestResourceID:

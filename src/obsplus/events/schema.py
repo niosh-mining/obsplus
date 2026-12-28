@@ -136,8 +136,11 @@ SourceTimeFunctionType = Literal["box car", "triangle", "trapezoid", "unknown"]
 
 
 def _to_datetime(dt: datetime | UTCDateTime) -> datetime:
-    """Convert object to datatime."""
-    return UTCDateTime(dt).datetime
+    """Convert a UTC time, reporting conversion failures as validation errors."""
+    try:
+        return UTCDateTime(dt).datetime
+    except (TypeError, OverflowError) as exc:
+        raise ValueError("Invalid UTC time") from exc
 
 
 UTCDateTimeFormat = Annotated[UTCDateTime, PlainValidator(_to_datetime)]
